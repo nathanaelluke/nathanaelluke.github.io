@@ -11,18 +11,24 @@
   --bg: #0b0d0e;
   --text: #e7e9eb;
   --muted: #8e949a;
+  --detail: #797f85;
+  --picker-border: #363b3e;
+  --picker-highlight: #2c3236;
   --space-xs: 0.5rem;
   --space-sm: 1rem;
   --space-md: 1.5rem;
   --shell-block-space: 1.5rem;
-  --layout-frame-space: clamp(1.75rem, 6dvh, 4rem);
-  --page-inline-space: clamp(2rem, 6vw, 4rem);
-  --home-block-space: clamp(1.5rem, 5dvh, 3rem);
-  --home-section-gap: clamp(2rem, 5dvh, 4rem);
+  --layout-frame-space: clamp(2.75rem, 9vh, 6rem);
+  --layout-frame-space-mobile: clamp(1.75rem, 6vh, 3rem);
+  --page-inline-space: calc(var(--shell-block-space) + var(--layout-frame-space));
+  --page-inline-space-mobile: calc(
+    var(--shell-block-space) + var(--layout-frame-space-mobile)
+  );
   --signal-plot-font-family: "Signal Plot Mono", "DejaVu Sans Mono", "Noto Sans Mono",
     Consolas, monospace;
   --signal-plot-font-size: clamp(0.68rem, 0.92vw, 0.8rem);
   --signal-axis-offset-ch: 5;
+  --signal-bottom-offset: calc(var(--layout-frame-space) + 1.25rem);
   --page-column-width: clamp(35rem, 47vw, 41rem);
 }
 
@@ -60,9 +66,11 @@ a {
   text-decoration-color: rgba(231, 233, 235, 0.35);
 }
 
-a:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+@media (hover: hover) and (pointer: fine) {
+  a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
 }
 
 .site-shell {
@@ -83,36 +91,19 @@ a:hover {
   width: 100%;
   min-height: calc(100dvh - 3rem);
   padding:
-    var(--layout-frame-space)
+    var(--layout-frame-space-mobile)
     0
     clamp(1rem, 3vw, 1.5rem);
 }
 
-.home-page .ascii-layout {
-  min-height: 0;
-  padding: 0;
-  justify-content: center;
-}
-
-.home-page .site-shell {
-  padding-top: max(var(--home-block-space), env(safe-area-inset-top));
-  padding-bottom: max(var(--home-block-space), env(safe-area-inset-bottom));
-}
-
 .content-column {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: min(100%, var(--page-column-width));
   max-width: 100%;
   min-height: 100%;
   margin: 0 auto;
-}
-
-.home-page .content-column {
-  position: relative;
-  min-height: 0;
-  margin: auto;
-  gap: var(--home-section-gap);
 }
 
 h1,
@@ -162,6 +153,32 @@ h1 {
   color: #ffffff;
 }
 
+.theme-toggle {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: 0;
+  border: 0;
+  padding: 0;
+  min-height: 1.75rem;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.theme-toggle:hover,
+.theme-toggle:focus-visible {
+  color: var(--text);
+}
+
+.resources-page .theme-toggle {
+  inset-block-start: auto;
+  inset-block-end: calc(100% + var(--space-sm));
+  min-height: 0;
+  line-height: 1.25rem;
+}
+
 .resources-page .content-column {
   min-height: auto;
 }
@@ -171,9 +188,10 @@ h1 {
 }
 
 .back-link {
-  display: inline-block;
+  position: absolute;
+  inset-block-end: calc(100% + var(--space-sm));
+  inset-inline-start: 0;
   color: var(--muted);
-  margin-bottom: var(--space-md);
 }
 
 .back-link:hover {
@@ -275,42 +293,155 @@ h1 {
 }
 
 .signal-lab {
+  margin-top: clamp(2rem, 8vh, 4rem);
   font-family: "Courier New", Courier, monospace;
 }
 
-.home-page .signal-lab {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.home-page.has-signal .signal-lab {
-  position: static;
-  visibility: visible;
-  pointer-events: auto;
-}
-
-.signal-head {
-  display: grid;
-  gap: 0.4rem;
+.signal-control,
+.signal-harmonics:not([hidden]) {
+  display: flex;
+  align-items: center;
 }
 
 .signal-control {
-  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.65rem;
+  gap: 0.25rem 1.35rem;
+  margin-top: var(--space-sm);
   font-family: var(--signal-plot-font-family);
-  font-size: var(--signal-plot-font-size);
-  margin-left: calc(var(--signal-axis-offset-ch) * -1ch);
+  font-size: 0.875rem;
+}
+
+@media (prefers-contrast: no-preference) and (forced-colors: none) {
+  .home-page .lede,
+  .signal-panel figcaption,
+  .signal-control:not(:hover, :focus-within, :active) {
+    --muted: var(--detail);
+    color: var(--muted);
+  }
+
+  .signal-control:not(:hover, :focus-within, :active) {
+    --text: var(--muted);
+  }
+}
+
+.signal-harmonics {
+  gap: 0.65rem;
 }
 
 .signal-control label {
   color: var(--muted);
-  margin-left: calc(var(--signal-axis-offset-ch) * 1ch);
+}
+
+.signal-picker {
+  position: relative;
+  width: 9.75em;
+  max-width: 100%;
+}
+
+.signal-step-button,
+.signal-picker::after,
+.signal-picker selectedcontent::after {
+  color: var(--muted);
+}
+
+.signal-picker::after,
+.signal-picker selectedcontent::after {
+  position: absolute;
+  top: 50%;
+  right: 0.3em;
+  width: 0.45em;
+  height: 0.45em;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  content: "";
+  transform: translateY(-75%) rotate(45deg);
+  pointer-events: none;
+}
+
+.signal-picker select {
+  appearance: none;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5em 1.4em 0.5em 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.signal-picker select:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.signal-picker select:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+/* Keep the native text menu in browsers without customizable selects. */
+@supports (appearance: base-select) {
+  .signal-picker select,
+  .signal-picker select::picker(select) {
+    appearance: base-select;
+  }
+
+  .signal-picker::after,
+  .signal-picker select::picker-icon {
+    display: none;
+  }
+
+  .signal-picker select {
+    padding-right: 0;
+  }
+
+  .signal-picker selectedcontent::after {
+    position: static;
+    transform: translateY(-25%) rotate(45deg);
+  }
+
+  .signal-picker select::picker(select) {
+    margin-block: 0.3rem;
+    padding: 0.25rem;
+    min-width: 11.5em;
+    border: 1px solid var(--picker-border);
+    color: var(--text);
+    background: var(--bg);
+  }
+
+  .signal-picker selectedcontent,
+  .signal-picker option {
+    display: flex;
+    align-items: center;
+    gap: 0.7em;
+  }
+
+  .signal-picker svg {
+    width: 1.4em;
+    color: var(--muted);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  .signal-picker option {
+    padding: 0.7em 0.55em;
+    border-radius: 0.2rem;
+    cursor: pointer;
+  }
+
+  .signal-picker option::checkmark {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .signal-picker option:is(:hover, :focus-visible) {
+    background: var(--picker-highlight);
+  }
 }
 
 .signal-stepper {
@@ -323,13 +454,12 @@ h1 {
   display: grid;
   place-items: center;
   width: 1.05em;
-  height: 1.65em;
   min-width: 24px;
   min-height: 24px;
+  height: 1.65em;
   margin: 0;
   padding: 0;
   border: 0;
-  color: var(--muted);
   background: transparent;
   font: inherit;
   font-size: 1.12em;
@@ -338,15 +468,15 @@ h1 {
   cursor: pointer;
 }
 
-.signal-step-button[data-harmonic-step="-2"] {
+.signal-step-button[data-harmonic-step="-1"] {
   font-size: 1.28em;
 }
 
 .signal-harmonic-input {
   width: 2.35ch;
-  height: 1.45em;
   min-width: 24px;
   min-height: 24px;
+  height: 1.45em;
   margin: 0;
   padding: 0 0.08ch;
   border: 0;
@@ -362,18 +492,21 @@ h1 {
   outline: none;
 }
 
+.signal-picker:is(:hover, :focus-within)::after,
+.signal-picker:is(:hover, :focus-within) selectedcontent::after,
 .signal-step-button:hover:not(:disabled),
 .signal-step-button:focus-visible {
   color: var(--text);
 }
 
-.signal-step-button:disabled {
+.signal-step-button:disabled,
+.signal-harmonic-input:disabled {
   opacity: 0.35;
   cursor: default;
 }
 
 .signal-harmonic-input:focus-visible {
-  box-shadow: inset 0 -1px 0 rgba(231, 233, 235, 0.78);
+  box-shadow: inset 0 -1px 0 currentColor;
 }
 
 .signal-motion-button {
@@ -403,7 +536,6 @@ h1 {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-sm);
-  margin-top: var(--space-sm);
 }
 
 .signal-panel {
@@ -414,7 +546,6 @@ h1 {
 
 .signal-panel figcaption {
   margin: 0 0 0.1rem;
-  color: var(--text);
   font-size: 0.9rem;
   line-height: 1;
 }
@@ -427,11 +558,90 @@ h1 {
   margin: 0 0 0 calc(var(--signal-axis-offset-ch) * -1ch);
   overflow-x: auto;
   overflow-y: hidden;
-  color: var(--text);
   font-family: var(--signal-plot-font-family);
   font-size: var(--signal-plot-font-size);
   line-height: 1.02;
   letter-spacing: 0;
   white-space: pre;
   tab-size: 2;
+}
+
+@media (max-width: 680px) {
+  .site-shell {
+    padding-left: max(
+      var(--page-inline-space-mobile),
+      env(safe-area-inset-left)
+    );
+    padding-right: max(
+      var(--page-inline-space-mobile),
+      env(safe-area-inset-right)
+    );
+  }
+
+  .ascii-layout {
+    min-height: calc(100dvh - 2.5rem);
+  }
+
+  .resource-column {
+    width: 100%;
+  }
+
+  .signal-plot {
+    font-size: 0.68rem;
+  }
+}
+
+@media (max-width: 400px) {
+  .home-page .theme-toggle {
+    inset-block-start: auto;
+    inset-block-end: calc(100% + var(--space-xs));
+  }
+}
+
+@media (min-width: 681px) and (min-height: 900px) {
+  .ascii-layout {
+    padding-top: var(--layout-frame-space);
+  }
+
+  .home-page .ascii-layout {
+    padding-bottom: calc(var(--signal-bottom-offset) - var(--shell-block-space));
+  }
+
+  .home-page .content-column {
+    flex: 1;
+  }
+
+  .home-page .signal-lab {
+    margin-top: auto;
+    padding-top: var(--space-sm);
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fff;
+  --text: #000;
+  --muted: #444;
+  --detail: #4b5563;
+  --link: #00f;
+  --picker-border: #999;
+  --picker-highlight: #e8edff;
+}
+
+:root[data-theme="light"] a,
+[data-theme="light"] .theme-toggle {
+  color: var(--link);
+}
+
+[data-theme="light"] ::selection {
+  color: var(--bg);
+  background: var(--link);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme="light"] a:hover,
+  [data-theme="light"] .theme-toggle:hover {
+    color: var(--bg);
+    background: var(--link);
+  }
 }

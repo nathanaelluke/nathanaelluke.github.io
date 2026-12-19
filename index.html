@@ -9,6 +9,7 @@
     <title>Nathanael Luke</title>
     <meta name="description" content="Personal site." />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <script src="theme.js"></script>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body class="home-page">
@@ -31,20 +32,92 @@
 <a href="mailto:nathanaelluke@proton.me">email</a></pre>
           </div>
 
-          <section class="signal-lab" aria-label="Fourier series plots" inert>
-            <div class="signal-head">
-              <div class="signal-control">
+          <section class="signal-lab" aria-label="Fourier series plots">
+            <div class="signal-grid">
+              <figure class="signal-panel">
+                <figcaption id="time-domain-caption">x(t + 0.00π)</figcaption>
+                <pre
+                  id="time-domain-plot"
+                  class="signal-plot"
+                  role="img"
+                  tabindex="0"
+                  aria-label="Time-domain plot of the selected waveform"
+                ></pre>
+              </figure>
+
+              <figure class="signal-panel">
+                <figcaption>|x(f)|</figcaption>
+                <pre
+                  id="frequency-domain-plot"
+                  class="signal-plot"
+                  role="img"
+                  tabindex="0"
+                  aria-label="One-sided amplitude spectrum of the first 20 harmonics"
+                ></pre>
+              </figure>
+            </div>
+
+            <div class="signal-control">
+              <div class="signal-picker">
+                <select id="signal-type" aria-label="Signal type">
+                  <button type="button"><selectedcontent></selectedcontent></button>
+                  <option value="square">
+                    <svg viewBox="0 0 24 16" aria-hidden="true">
+                      <path d="M1 8V3H12V13H23V8" />
+                    </svg>
+                    square
+                  </option>
+                  <option value="sine">
+                    <svg viewBox="0 0 24 16" aria-hidden="true">
+                      <path d="M1 8C5 -1 8 -1 12 8S19 17 23 8" />
+                    </svg>
+                    sine
+                  </option>
+                  <option value="triangle">
+                    <svg viewBox="0 0 24 16" aria-hidden="true">
+                      <path d="M1 8L6.5 2L17.5 14L23 8" />
+                    </svg>
+                    triangle
+                  </option>
+                  <option value="sawtooth">
+                    <svg viewBox="0 0 24 16" aria-hidden="true">
+                      <path d="M1 8L12 2V14L23 8" />
+                    </svg>
+                    sawtooth
+                  </option>
+                  <option value="pulse">
+                    <svg viewBox="0 0 24 16" aria-hidden="true">
+                      <path d="M1 8H5V2H9V8H15V14H19V8H23" />
+                    </svg>
+                    pulse
+                  </option>
+                  <option value="trapezoid">
+                    <svg viewBox="0 0 24 16" aria-hidden="true">
+                      <path d="M1 8L4 2H9L15 14H20L23 8" />
+                    </svg>
+                    trapezoid
+                  </option>
+                  <option value="barker">
+                    <svg viewBox="0 0 24 16" aria-hidden="true">
+                      <path d="M1 3H9V13H12V3H15V13H17V3H19V13H21V3H23" />
+                    </svg>
+                    barker-13
+                  </option>
+                </select>
+              </div>
+              <span id="chip-sequence" hidden></span>
+              <div class="signal-harmonics">
                 <label for="harmonic-count">harmonics:</label>
                 <div
                   class="signal-stepper"
                   role="group"
-                  aria-label="Maximum odd harmonic"
+                  aria-label="Harmonic controls"
                 >
                   <button
                     class="signal-step-button"
                     type="button"
-                    data-harmonic-step="-2"
-                    aria-label="Decrease maximum odd harmonic"
+                    data-harmonic-step="-1"
+                    aria-label="Decrease maximum harmonic"
                   >
                     -
                   </button>
@@ -56,7 +129,7 @@
                     pattern="[0-9]*"
                     autocomplete="off"
                     role="spinbutton"
-                    aria-label="Harmonics: maximum odd harmonic"
+                    aria-label="Maximum harmonic"
                     aria-valuemin="1"
                     aria-valuemax="99"
                     aria-valuenow="9"
@@ -65,43 +138,19 @@
                   <button
                     class="signal-step-button"
                     type="button"
-                    data-harmonic-step="2"
-                    aria-label="Increase maximum odd harmonic"
+                    data-harmonic-step="1"
+                    aria-label="Increase maximum harmonic"
                   >
                     +
                   </button>
                 </div>
-                <button
-                  id="signal-motion-toggle"
-                  class="signal-motion-button"
-                  type="button"
-                  aria-label="Pause waveform animation"
-                >pause</button>
               </div>
-            </div>
-
-            <div class="signal-grid">
-              <figure class="signal-panel">
-                <figcaption>x(t)</figcaption>
-                <pre
-                  id="time-domain-plot"
-                  class="signal-plot"
-                  role="img"
-                  tabindex="0"
-                  aria-label="Time-domain plot of a partial Fourier-series square-wave approximation"
-                ></pre>
-              </figure>
-
-              <figure class="signal-panel">
-                <figcaption>|x(f)|</figcaption>
-                <pre
-                  id="frequency-domain-plot"
-                  class="signal-plot"
-                  role="img"
-                  tabindex="0"
-                  aria-label="Frequency-domain stem plot of odd harmonic amplitudes"
-                ></pre>
-              </figure>
+              <button
+                id="signal-motion-toggle"
+                class="signal-motion-button"
+                type="button"
+                aria-label="Pause waveform animation"
+              >pause</button>
             </div>
           </section>
         </div>

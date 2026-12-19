@@ -1,13 +1,14 @@
-const harmonicInput = document.getElementById("harmonic-count");
-const harmonicStepButtons = document.querySelectorAll("[data-harmonic-step]");
-const timeDomainPlot = document.getElementById("time-domain-plot");
-const frequencyDomainPlot = document.getElementById("frequency-domain-plot");
 const motionToggle = document.getElementById("signal-motion-toggle");
 const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+const signalType = document.getElementById("signal-type");
 const signalLab = document.querySelector(".signal-lab");
-const homeIntro = document.querySelector(".home-intro");
-const homeShell = document.querySelector(".site-shell");
-const homeColumn = document.querySelector(".content-column");
+const harmonicControls = document.querySelector(".signal-harmonics");
+const chipSequence = document.getElementById("chip-sequence");
+const harmonicInput = document.getElementById("harmonic-count");
+const harmonicStepButtons = document.querySelectorAll("[data-harmonic-step]");
+const timeDomainCaption = document.getElementById("time-domain-caption");
+const timeDomainPlot = document.getElementById("time-domain-plot");
+const frequencyDomainPlot = document.getElementById("frequency-domain-plot");
 
 const BRAILLE_BITS = [
   [0x01, 0x08],
@@ -16,28 +17,46 @@ const BRAILLE_BITS = [
   [0x40, 0x80],
 ];
 const BRAILLE_BLANK = String.fromCharCode(0x2800);
-const VISUAL_PLOT_PADDING = 14;
 const TAU = 2 * Math.PI;
 const WAVE_SCROLL_SECONDS = 10;
 const TARGET_FRAME_INTERVAL = 1000 / 30;
 const minHarmonicValue = 1;
 const maxHarmonicValue = 99;
+const visibleHarmonics = 20;
+const maxPlotColumns = 82;
+const amplitudeLimit = 1.3;
+const timeRows = 10;
+const frequencyRows = 9;
 
-const timeConfig = {
-  cellsWide: 68 + VISUAL_PLOT_PADDING,
-  periodCellsWide: 68,
-  cellsHigh: 10,
-  labelWidth: 4,
-  rightPad: 5,
-  yLimit: 1,
+const waveforms = {
+  sine: { step: 0, coefficient: () => 1 },
+  square: { step: 2, coefficient: (n) => 4 / (Math.PI * n) },
+  triangle: {
+    step: 2,
+    coefficient: (n) => (8 * (-1) ** ((n - 1) / 2)) / (Math.PI * n) ** 2,
+  },
+  sawtooth: {
+    step: 1,
+    coefficient: (n) => (2 * (-1) ** (n + 1)) / (Math.PI * n),
+  },
+  pulse: {
+    // Alternating positive and negative pulses, each one sixth of a period wide.
+    step: 2,
+    coefficient: (n) => (4 * Math.cos((n * Math.PI) / 3)) / (Math.PI * n),
+  },
+  trapezoid: {
+    // Each ramp and each flat section lasts a quarter period.
+    step: 2,
+    coefficient: (n) => (16 * Math.sin((n * Math.PI) / 4)) / (Math.PI * n) ** 2,
+  },
+  barker: {
+    step: 0,
+    chips: [1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, -1, 1],
+  },
 };
 
-const frequencyConfig = {
-  cellsWide: timeConfig.cellsWide + 1,
-  cellsHigh: 9,
-  labelWidth: 4,
-  rightPad: 5,
-};
+let plotColumns = maxPlotColumns;
+let plotCellRatio = 1;
 
 function mapRange(value, inMin, inMax, outMin, outMax) {
   return outMin + ((value - inMin) * (outMax - outMin)) / (inMax - inMin);
@@ -47,12 +66,12 @@ function createPixelCanvas(width, height) {
   return Array.from({ length: height }, () => new Uint8Array(width));
 }
 
-function plotPixelWidth(config) {
-  return config.cellsWide * 2 - 1;
+function plotPixelWidth() {
+  return plotColumns * 2 - 1;
 }
 
-function plotPixelHeight(config) {
-  return config.cellsHigh * 4 - 1;
+function plotPixelHeight(rows) {
+  return rows * 4 - 1;
 }
 
 function writeText(line, col, text) {
@@ -75,6 +94,18 @@ function setPixel(canvas, x, y) {
   }
 
   canvas[y][x] = 1;
+}
+
+function drawHorizontalLine(canvas, y, xStart, xEnd) {
+  for (let x = Math.min(xStart, xEnd); x <= Math.max(xStart, xEnd); x += 1) {
+    setPixel(canvas, x, y);
+  }
+}
+
+function drawVerticalLine(canvas, x, yStart, yEnd) {
+  for (let y = Math.min(yStart, yEnd); y <= Math.max(yStart, yEnd); y += 1) {
+    setPixel(canvas, x, y);
+  }
 }
 
 function drawLine(canvas, startX, startY, endX, endY) {
@@ -142,297 +173,276 @@ function pixelCanvasToBrailleRows(canvas) {
   return rows;
 }
 
-function renderLabeledRows(title, plotRows, config, labels, footerEntries) {
-  const output = title ? [title] : [];
-  const labelLookup = new Map(labels);
-  const prefixWidth = config.labelWidth + 1;
-  const plotWidth = plotRows.reduce(
-    (maxWidth, row) => Math.max(maxWidth, Array.from(row).length),
-    0,
-  ) || config.cellsWide;
+function renderPlot(plot, canvas, axisY, axisLabel, labels, footerEntries) {
+  drawHorizontalLine(canvas, axisY, 0, canvas[0].length - 1);
+  const rows = pixelCanvasToBrailleRows(canvas);
+  const labelWidth = 4;
+  const prefixWidth = labelWidth + 1;
 
-  for (let rowIndex = 0; rowIndex < plotRows.length; rowIndex += 1) {
-    const label = labelLookup.get(rowIndex) ?? "";
-    output.push(`${label.padStart(config.labelWidth, " ")} ${plotRows[rowIndex]}`);
+  // Keep the labels in place while the Braille trace animates.
+  if (!plot.childElementCount) {
+    const labelLookup = new Map(labels);
+    const axisRow = Math.floor(axisY / 4);
+    rows.forEach((_, index) => {
+      const trace = document.createElement("span");
+      trace.className = "plot-trace";
+      const label = labelLookup.get(index) ?? "";
+      const suffix = index === axisRow ? ` ${axisLabel}` : "";
+      plot.append(`${label.padStart(labelWidth)} `, trace, `${suffix}\n`);
+    });
+    plot.append(document.createTextNode(""));
   }
+  rows.forEach((row, index) => {
+    plot.children[index].textContent = `|${row}`;
+  });
 
-  const footer = Array(prefixWidth + plotWidth + config.rightPad).fill(" ");
+  // Braille glyphs can come from a fallback font with a different advance.
+  const footerWidth = Math.round(plotColumns * plotCellRatio);
+  const footer = Array(prefixWidth + 1 + footerWidth).fill(" ");
 
   for (const [column, text] of footerEntries) {
-    writeText(footer, prefixWidth + column, text);
+    const center = column * plotCellRatio;
+    const start = Math.round(center - (text.length - 1) / 2);
+    const clamped = Math.max(0, Math.min(footerWidth - text.length, start));
+    writeText(footer, prefixWidth + 1 + clamped, text);
   }
 
-  output.push(footer.join("").replace(/\s+$/, ""));
-  return output.join("\n");
+  plot.lastChild.textContent = footer.join("").trimEnd();
 }
 
-function squareWaveHarmonics(harmonicLimit) {
-  const harmonics = [];
+function chipSpectrum(chips) {
+  const count = chips.length;
+  const mean = chips.reduce((sum, chip) => sum + chip, 0) / count;
+  const harmonics = [{ order: 0, amplitude: Math.abs(mean) }];
 
-  for (let harmonic = 1; harmonic <= harmonicLimit; harmonic += 2) {
-    harmonics.push(harmonic);
+  // Each chip is held for 1/count of a period. Its rectangular pulse
+  // contributes a sinc envelope to the one-sided Fourier magnitudes.
+  for (let order = 1; order <= visibleHarmonics; order++) {
+    if (order % count === 0) continue;
+    const angle = TAU * order / count;
+    let real = 0;
+    let imag = 0;
+    chips.forEach((chip, index) => {
+      real += chip * Math.cos(angle * index);
+      imag -= chip * Math.sin(angle * index);
+    });
+    const envelope = Math.abs(Math.sin(angle / 2) / (angle / 2));
+    const amplitude = (2 * Math.hypot(real, imag) * envelope) / count;
+    harmonics.push({ order, amplitude });
   }
-
   return harmonics;
 }
 
-function createSquareWaveSignal(harmonicLimit) {
-  return {
-    harmonicLimit,
-    activeHarmonics: squareWaveHarmonics(harmonicLimit),
-  };
+function createSignal(waveform, harmonicLimit) {
+  if (waveform.chips) {
+    return { chips: waveform.chips, harmonics: chipSpectrum(waveform.chips) };
+  }
+
+  const harmonics = [];
+
+  for (let order = 1; order <= harmonicLimit; order += waveform.step || 1) {
+    harmonics.push({ order, amplitude: waveform.coefficient(order) });
+  }
+
+  return { harmonicLimit, harmonics };
 }
 
-function partialSquareWaveValue(time, signal) {
+function signalValue(time, signal) {
+  if (signal.chips) {
+    const count = signal.chips.length;
+    return signal.chips[Math.floor((time / TAU) * count) % count];
+  }
+
   let value = 0;
 
-  for (const harmonic of signal.activeHarmonics) {
-    value += Math.sin(harmonic * time) / harmonic;
+  for (const { order, amplitude } of signal.harmonics) {
+    value += amplitude * Math.sin(order * time);
   }
 
   return value;
 }
 
-function frequencyStemColumn(harmonic, width, harmonicLimit = 19) {
-  const firstColumn = 4;
-  const lastColumn = width - 3;
-
-  return Math.round(
-    mapRange(harmonic, 1, harmonicLimit, firstColumn, lastColumn),
-  );
-}
-
-function composeTimeRows(waveRows, xAxisRow) {
-  return waveRows.map((row, rowIndex) => {
-    if (rowIndex === xAxisRow) {
-      return `|${"-".repeat(timeConfig.cellsWide)} t`;
-    }
-
-    return `|${row}`;
-  });
-}
-
 function renderTimeDomain(signal, phase = 0) {
-  const pixelWidth = plotPixelWidth(timeConfig);
-  const pixelHeight = plotPixelHeight(timeConfig);
+  const pixelWidth = plotPixelWidth();
+  const pixelHeight = plotPixelHeight(timeRows);
   const canvas = createPixelCanvas(pixelWidth, pixelHeight);
-  const yLimit = timeConfig.yLimit;
-  const xAxisY = Math.round(mapRange(0, -yLimit, yLimit, pixelHeight - 1, 0));
-  const xAxisRow = Math.floor(xAxisY / 4);
-  const periodPixels = (timeConfig.periodCellsWide - 1) * 2;
-  const displayedPeriods = (pixelWidth - 1) / periodPixels;
-  const sampleCount = Math.max(
-    pixelWidth,
-    Math.ceil(signal.harmonicLimit * 8 * displayedPeriods) + 1,
-  );
+  const sampleCount = signal.chips
+    ? pixelWidth - 1
+    : Math.max(pixelWidth - 1, 3 * signal.harmonicLimit);
   let previousPoint = null;
 
-  for (let sample = 0; sample < sampleCount; sample += 1) {
-    const position = sample / (sampleCount - 1);
-    const pixelColumn = Math.round(position * (pixelWidth - 1));
-    const time = TAU * position * displayedPeriods + phase;
-    const value = partialSquareWaveValue(time, signal);
-    const pixelRow = Math.round(
-      mapRange(value, -yLimit, yLimit, pixelHeight - 1, 0),
+  for (let sample = 0; sample <= sampleCount; sample += 1) {
+    const x = Math.round((sample / sampleCount) * (pixelWidth - 1));
+    const time = (TAU * sample) / sampleCount + phase;
+    const value = signalValue(time, signal);
+    const y = Math.round(
+      mapRange(value, -amplitudeLimit, amplitudeLimit, pixelHeight - 1, 0),
     );
 
-    if (previousPoint) {
-      drawLine(canvas, previousPoint.x, previousPoint.y, pixelColumn, pixelRow);
+    if (previousPoint && signal.chips) {
+      drawVerticalLine(canvas, x, previousPoint.y, y);
+    } else if (previousPoint) {
+      drawLine(canvas, previousPoint.x, previousPoint.y, x, y);
     }
 
-    previousPoint = { x: pixelColumn, y: pixelRow };
+    previousPoint = { x, y };
   }
 
-  const waveRows = pixelCanvasToBrailleRows(canvas);
-  const signalWidth = timeConfig.periodCellsWide;
-  const piLabel = "pi";
-  const twoPiLabel = "2pi";
-  const piColumn =
-    1 + Math.round((signalWidth - 1) / 2) - Math.floor(piLabel.length / 2);
-  const twoPiColumn = signalWidth - Math.floor(twoPiLabel.length / 2);
-  const rows = composeTimeRows(waveRows, xAxisRow);
+  const axisY = Math.round((pixelHeight - 1) / 2);
   const labels = [
-    [0, "1"],
-    [xAxisRow, "0"],
-    [timeConfig.cellsHigh - 1, "-1"],
+    [0, String(amplitudeLimit)],
+    [Math.floor(axisY / 4), "0"],
+    [timeRows - 1, String(-amplitudeLimit)],
   ];
-  const footerEntries = [
-    [0, "0"],
-    [piColumn, piLabel],
-    [twoPiColumn, twoPiLabel],
+  const footer = [
+    [(plotColumns - 1) / 2, "π"],
+    [plotColumns - 1, "2π"],
   ];
 
-  timeDomainPlot.textContent = renderLabeledRows(
-    "",
-    rows,
-    timeConfig,
-    labels,
-    footerEntries,
-  );
+  timeDomainCaption.textContent = `x(t + ${(phase / Math.PI).toFixed(2)}π)`;
+  renderPlot(timeDomainPlot, canvas, axisY, "t", labels, footer);
 }
 
-function renderFrequencyDomain(activeHarmonics) {
-  const harmonicLimit = Math.max(19, activeHarmonics.at(-1));
-  const frequencyHarmonics = squareWaveHarmonics(harmonicLimit);
-  const width = frequencyConfig.cellsWide;
-  const height = frequencyConfig.cellsHigh;
-  const baselineRow = height - 1;
-  const rows = Array.from({ length: height }, () => Array(width).fill(" "));
-
-  for (let row = 0; row < height; row += 1) {
-    rows[row][0] = "|";
+function renderFrequencyDomain(signal) {
+  const firstOrder = signal.chips ? 0 : 1;
+  function frequencyStemColumn(order) {
+    return Math.round(mapRange(order, firstOrder, visibleHarmonics, 0, plotColumns - 1));
   }
 
-  for (let column = 1; column < width; column += 1) {
-    rows[baselineRow][column] = "-";
-  }
+  const pixelHeight = plotPixelHeight(frequencyRows);
+  const canvas = createPixelCanvas(plotPixelWidth(), pixelHeight);
+  const baseline = pixelHeight - 1;
 
-  for (const harmonic of frequencyHarmonics) {
-    const column = frequencyStemColumn(harmonic, width, harmonicLimit);
-
-    if (activeHarmonics.includes(harmonic)) {
-      const stemHeight = Math.max(1, Math.round((baselineRow * 4) / harmonic));
-
-      for (let offset = 1; offset <= stemHeight; offset += 1) {
-        const pixelRow = baselineRow * 4 - offset;
-        const row = Math.floor(pixelRow / 4);
-        const cell = rows[row][column];
-        const mask = cell === " " ? 0 : cell.charCodeAt(0) - 0x2800;
-        rows[row][column] = String.fromCharCode(
-          0x2800 + (mask | BRAILLE_BITS[pixelRow % 4][0]),
-        );
-      }
+  for (const { order, amplitude } of signal.harmonics) {
+    if (order > visibleHarmonics) {
+      break;
     }
+
+    const x = frequencyStemColumn(order) * 2;
+    const height = Math.max(
+      1,
+      Math.round((Math.abs(amplitude) / amplitudeLimit) * baseline),
+    );
+    drawVerticalLine(canvas, x, baseline - height, baseline);
   }
 
-  const plotRows = rows.map((row, rowIndex) =>
-    rowIndex === baselineRow ? `${row.join("")} f` : row.join(""),
-  );
   const labels = [
-    [0, "1"],
-    [frequencyConfig.cellsHigh - 1, "0"],
+    [0, String(amplitudeLimit)],
+    [frequencyRows - 1, "0"],
   ];
-  const labelStride = Math.ceil(frequencyHarmonics.length / 10);
-  const labeledHarmonics = frequencyHarmonics.filter(
-    (_, index) => index % labelStride === 0,
-  );
+  const footer = [firstOrder, 5, 10, 15, visibleHarmonics].map((order) => [
+    frequencyStemColumn(order),
+    String(order),
+  ]);
 
-  if (labeledHarmonics.at(-1) !== harmonicLimit) {
-    const lastLabel = labeledHarmonics.at(-1);
-    if (
-      frequencyStemColumn(harmonicLimit, width, harmonicLimit) -
-        frequencyStemColumn(lastLabel, width, harmonicLimit) < 4
-    ) {
-      labeledHarmonics.pop();
-    }
-    labeledHarmonics.push(harmonicLimit);
-  }
-
-  const footerEntries = labeledHarmonics.map((harmonic) => {
-    const label = String(harmonic);
-    const column =
-      frequencyStemColumn(harmonic, width, harmonicLimit) -
-      Math.floor(label.length / 2);
-    return [column, label];
-  });
-
-  frequencyDomainPlot.textContent = renderLabeledRows(
-    "",
-    plotRows,
-    frequencyConfig,
-    labels,
-    footerEntries,
-  );
+  renderPlot(frequencyDomainPlot, canvas, baseline, "f", labels, footer);
 }
 
-let activeSignal = null;
+let activeSignal;
+let requestedHarmonic = Number(harmonicInput.value);
 let animationPhase = 0;
 let previousAnimationTime = null;
 let lastFrameTime = 0;
 let animationFrameId = null;
 let animationPaused = motionPreference.matches;
-let plotsFit = false;
-let layoutFrameId = null;
 
-function clampHarmonicValue(harmonicValue) {
-  const clampedHarmonic = Math.max(
-    minHarmonicValue,
-    Math.min(maxHarmonicValue, harmonicValue),
-  );
-
-  return clampedHarmonic % 2 === 0 ? clampedHarmonic - 1 : clampedHarmonic;
-}
-
-function harmonicValueFromInput(value) {
-  const text = value.trim();
-  if (!/^[+-]?\d+$/.test(text)) {
-    return null;
-  }
-  const harmonicValue = Number(text);
-
-  if (!Number.isFinite(harmonicValue)) {
-    return null;
+function clampHarmonicValue(value, step) {
+  if (step === 0) {
+    return minHarmonicValue;
   }
 
-  return clampHarmonicValue(harmonicValue);
+  const clamped = Math.max(minHarmonicValue, Math.min(maxHarmonicValue, value));
+  return clamped - ((clamped - minHarmonicValue) % step);
 }
 
-function updateHarmonicButtons(harmonicLimit) {
+function renderSignal(commitInput = true) {
+  const waveform = waveforms[signalType.value];
+  const harmonicLimit = clampHarmonicValue(requestedHarmonic, waveform.step);
+  activeSignal = createSignal(waveform, harmonicLimit);
+  harmonicControls.hidden = Boolean(waveform.chips);
+  chipSequence.hidden = !waveform.chips;
+  if (waveform.chips) {
+    chipSequence.textContent = waveform.chips.map((chip) => chip > 0 ? "+" : "−").join("");
+  }
+
+  if (commitInput) {
+    harmonicInput.value = String(harmonicLimit);
+  }
+
+  harmonicInput.setAttribute("aria-valuenow", String(harmonicLimit));
+  harmonicInput.disabled = waveform.step === 0;
   harmonicStepButtons.forEach((button) => {
-    const step = Number(button.dataset.harmonicStep);
+    const increment = Number(button.dataset.harmonicStep) * waveform.step;
+    const next = harmonicLimit + increment;
     button.disabled =
-      harmonicLimit + step < minHarmonicValue ||
-      harmonicLimit + step > maxHarmonicValue;
+      harmonicInput.disabled || next < minHarmonicValue || next > maxHarmonicValue;
   });
-}
 
-function renderHarmonicLimit(harmonicLimit) {
-  const resolvedHarmonicLimit = clampHarmonicValue(harmonicLimit);
-  const signal = createSquareWaveSignal(resolvedHarmonicLimit);
-
-  activeSignal = signal;
-  harmonicInput.setAttribute("aria-valuenow", String(resolvedHarmonicLimit));
   timeDomainPlot.setAttribute(
     "aria-label",
-    `Time-domain plot of a Fourier series through odd harmonic ${resolvedHarmonicLimit}`,
+    waveform.chips
+      ? "Time-domain plot of the repeating 13-chip Barker code"
+      : `Time-domain plot of the ${signalType.value} wave through harmonic ${harmonicLimit}`,
   );
   frequencyDomainPlot.setAttribute(
     "aria-label",
-    `Frequency-domain plot of odd harmonics 1 through ${resolvedHarmonicLimit}, with amplitudes 1/n`,
+    waveform.chips
+      ? "One-sided Barker-13 amplitude spectrum from DC through harmonic 20"
+      : "One-sided amplitude spectrum of the first 20 harmonics",
   );
-  updateHarmonicButtons(resolvedHarmonicLimit);
   renderTimeDomain(activeSignal, animationPhase);
-  renderFrequencyDomain(signal.activeHarmonics);
+  renderFrequencyDomain(activeSignal);
 }
 
-function render() {
-  const harmonicLimit = harmonicValueFromInput(harmonicInput.value);
-
-  if (harmonicLimit === null) {
+function updateHarmonicInput(event) {
+  if (harmonicInput.disabled) {
     return;
   }
 
-  renderHarmonicLimit(harmonicLimit);
+  const text = harmonicInput.value.trim();
+  const value = /^[+-]?\d+$/.test(text) ? Number(text) : NaN;
+
+  if (event.type === "input" && !Number.isFinite(value)) {
+    return;
+  }
+
+  requestedHarmonic = Number.isFinite(value) ? value : activeSignal.harmonicLimit;
+  renderSignal(event.type !== "input");
 }
 
-function commitHarmonicInput() {
-  const harmonicLimit =
-    harmonicValueFromInput(harmonicInput.value) ??
-    activeSignal?.harmonicLimit ??
-    minHarmonicValue;
-  harmonicInput.value = String(harmonicLimit);
-  renderHarmonicLimit(harmonicLimit);
+function stepHarmonicInput(direction) {
+  const waveform = waveforms[signalType.value];
+  requestedHarmonic = activeSignal.harmonicLimit + direction * waveform.step;
+  renderSignal();
 }
 
-function stepHarmonicInput(step) {
-  const harmonicLimit =
-    harmonicValueFromInput(harmonicInput.value) ??
-    activeSignal?.harmonicLimit ??
-    minHarmonicValue;
-  const nextHarmonicLimit = clampHarmonicValue(harmonicLimit + step);
+const fontMeasure = document.createElement("canvas").getContext("2d");
 
-  harmonicInput.value = String(nextHarmonicLimit);
-  renderHarmonicLimit(nextHarmonicLimit);
+function fitPlots() {
+  const font = getComputedStyle(timeDomainPlot);
+  fontMeasure.font = `${font.fontSize} ${font.fontFamily}`;
+  const characterWidth = fontMeasure.measureText("0").width;
+  const cellWidth = Math.max(
+    characterWidth,
+    fontMeasure.measureText(BRAILLE_BLANK).width,
+    fontMeasure.measureText("⣿").width,
+  );
+  // Leave room for the y-axis and the trailing axis label.
+  const availableColumns = Math.floor(
+    (signalLab.clientWidth - 3 * characterWidth) / cellWidth,
+  );
+  const columns = Math.max(
+    visibleHarmonics + 2,
+    Math.min(maxPlotColumns, availableColumns),
+  );
+
+  const cellRatio = cellWidth / characterWidth;
+  if (columns !== plotColumns || cellRatio !== plotCellRatio) {
+    plotColumns = columns;
+    plotCellRatio = cellRatio;
+    renderTimeDomain(activeSignal, animationPhase);
+    renderFrequencyDomain(activeSignal);
+  }
 }
 
 function animateTimeDomain(timestamp) {
@@ -466,58 +476,20 @@ function updateAnimation() {
     animationPaused ? "Play waveform animation" : "Pause waveform animation",
   );
 
-  if (!animationPaused && !document.hidden && plotsFit) {
+  if (!animationPaused && !document.hidden) {
     animationFrameId = requestAnimationFrame(animateTimeDomain);
   }
 }
 
-function updateHomeLayout() {
-  const shellStyle = getComputedStyle(homeShell);
-  const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
-  const viewportWidth = window.visualViewport?.width ?? window.innerWidth;
-  const availableHeight =
-    viewportHeight -
-    parseFloat(shellStyle.paddingTop) -
-    parseFloat(shellStyle.paddingBottom);
-  const sectionGap = parseFloat(getComputedStyle(homeColumn).rowGap);
-  const contentHeight = homeIntro.offsetHeight + sectionGap + signalLab.offsetHeight;
-  const fitsHorizontally = [timeDomainPlot, frequencyDomainPlot].every((plot) => {
-    const bounds = plot.getBoundingClientRect();
-    return (
-      plot.scrollWidth <= plot.clientWidth + 1 &&
-      bounds.left >= 0 &&
-      bounds.right <= viewportWidth
-    );
-  });
-  const fits = contentHeight <= availableHeight - 1 && fitsHorizontally;
-
-  if (plotsFit !== fits) {
-    plotsFit = fits;
-    document.body.classList.toggle("has-signal", fits);
-    signalLab.inert = !fits;
-    updateAnimation();
-  }
-}
-
-function scheduleHomeLayout() {
-  if (layoutFrameId !== null) {
-    return;
-  }
-  layoutFrameId = requestAnimationFrame(() => {
-    layoutFrameId = null;
-    updateHomeLayout();
-  });
-}
-
-harmonicInput.addEventListener("input", render);
-harmonicInput.addEventListener("blur", commitHarmonicInput);
+signalType.addEventListener("change", () => renderSignal());
+harmonicInput.addEventListener("input", updateHarmonicInput);
+harmonicInput.addEventListener("blur", updateHarmonicInput);
 harmonicInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter") {
-    commitHarmonicInput();
     harmonicInput.blur();
   } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
     event.preventDefault();
-    stepHarmonicInput(event.key === "ArrowUp" ? 2 : -2);
+    stepHarmonicInput(event.key === "ArrowUp" ? 1 : -1);
   }
 });
 harmonicStepButtons.forEach((button) => {
@@ -534,13 +506,8 @@ motionPreference.addEventListener("change", () => {
   updateAnimation();
 });
 document.addEventListener("visibilitychange", updateAnimation);
-window.addEventListener("resize", scheduleHomeLayout);
-window.visualViewport?.addEventListener("resize", scheduleHomeLayout);
-const layoutObserver = new ResizeObserver(scheduleHomeLayout);
-[homeIntro, signalLab, homeShell, homeColumn].forEach((element) => {
-  layoutObserver.observe(element);
-});
-document.fonts.ready.then(scheduleHomeLayout);
-commitHarmonicInput();
-updateHomeLayout();
+renderSignal();
+fitPlots();
+new ResizeObserver(fitPlots).observe(signalLab);
+document.fonts.ready.then(fitPlots);
 updateAnimation();
