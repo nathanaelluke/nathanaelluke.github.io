@@ -137,6 +137,10 @@ h1 {
   color: var(--text);
 }
 
+.ascii-block a {
+  color: var(--text);
+}
+
 .topic-link {
   text-decoration-color: rgba(231, 233, 235, 0.35);
 }
@@ -167,8 +171,9 @@ h1 {
   display: none;
 }
 
-:is(.theme-toggle, .view-toggle):is(:hover, :focus-visible) {
-  color: var(--text);
+:is(.theme-toggle, .view-toggle):focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
 }
 
 .resources-page .theme-toggle {
@@ -330,7 +335,7 @@ h1 {
 }
 
 @media (prefers-contrast: no-preference) and (forced-colors: none) {
-  .home-page :is(.lede, .ascii-block, .theme-toggle, .view-toggle) {
+  .home-page :is(.lede, .theme-toggle, .view-toggle) {
     --muted: var(--detail);
   }
 
@@ -750,7 +755,7 @@ h1 {
   --picker-highlight: #e8edff;
 }
 
-:root[data-theme="light"] .resources-page a,
+:root[data-theme="light"] a,
 [data-theme="light"] .resources-page .theme-toggle {
   color: var(--link);
 }
@@ -761,6 +766,10 @@ h1 {
 }
 
 @media (hover: hover) and (pointer: fine) {
+  :is(.theme-toggle, .view-toggle):hover {
+    color: var(--text);
+  }
+
   :root[data-theme="light"] a:hover,
   [data-theme="light"] :is(.theme-toggle, .view-toggle):hover {
     color: var(--bg);
