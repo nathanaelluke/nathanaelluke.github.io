@@ -105,54 +105,51 @@
                   </option>
                 </select>
               </div>
-              <span id="chip-sequence" hidden></span>
-              <div class="signal-harmonics">
-                <label for="harmonic-count">harmonics:</label>
-                <div
-                  class="signal-stepper"
-                  role="group"
-                  aria-label="Harmonic controls"
-                >
-                  <button
-                    class="signal-step-button"
-                    type="button"
-                    data-harmonic-step="-1"
-                    aria-label="Decrease maximum harmonic"
+              <div class="signal-settings">
+                <span id="chip-sequence" hidden></span>
+                <div class="signal-harmonics">
+                  <label for="harmonic-count">harmonics:</label>
+                  <div
+                    class="signal-stepper"
+                    role="group"
+                    aria-label="Harmonic controls"
                   >
-                    -
-                  </button>
-                  <input
-                    id="harmonic-count"
-                    class="signal-harmonic-input"
-                    type="text"
-                    inputmode="numeric"
-                    pattern="[0-9]*"
-                    autocomplete="off"
-                    role="spinbutton"
-                    aria-label="Maximum harmonic"
-                    aria-valuemin="1"
-                    aria-valuemax="99"
-                    aria-valuenow="9"
-                    value="9"
-                  />
-                  <button
-                    class="signal-step-button"
-                    type="button"
-                    data-harmonic-step="1"
-                    aria-label="Increase maximum harmonic"
-                  >
-                    +
-                  </button>
+                    <button
+                      class="signal-step-button"
+                      type="button"
+                      data-harmonic-step="-1"
+                      aria-label="Decrease maximum harmonic"
+                    >
+                      -
+                    </button>
+                    <input
+                      id="harmonic-count"
+                      class="signal-harmonic-input"
+                      type="text"
+                      inputmode="numeric"
+                      pattern="[0-9]*"
+                      autocomplete="off"
+                      role="spinbutton"
+                      aria-label="Maximum harmonic"
+                      aria-valuemin="1"
+                      aria-valuemax="99"
+                      aria-valuenow="9"
+                      value="9"
+                    />
+                    <button
+                      class="signal-step-button"
+                      type="button"
+                      data-harmonic-step="1"
+                      aria-label="Increase maximum harmonic"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
               </div>
-              <button
-                id="signal-motion-toggle"
-                class="signal-motion-button"
-                type="button"
-                aria-label="Pause waveform animation"
-              >pause</button>
             </div>
           </section>
+          <button class="view-toggle" type="button">[graphs]</button>
         </div>
       </section>
     </main>

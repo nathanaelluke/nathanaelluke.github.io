@@ -1,6 +1,7 @@
-const motionToggle = document.getElementById("signal-motion-toggle");
-const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
 const signalType = document.getElementById("signal-type");
+const homeColumn = document.querySelector(".content-column");
+const homeIntro = document.querySelector(".home-intro");
+const viewToggle = document.querySelector(".view-toggle");
 const signalLab = document.querySelector(".signal-lab");
 const harmonicControls = document.querySelector(".signal-harmonics");
 const chipSequence = document.getElementById("chip-sequence");
@@ -344,7 +345,7 @@ let animationPhase = 0;
 let previousAnimationTime = null;
 let lastFrameTime = 0;
 let animationFrameId = null;
-let animationPaused = motionPreference.matches;
+let plotsInView = false;
 
 function clampHarmonicValue(value, step) {
   if (step === 0) {
@@ -464,23 +465,45 @@ function animateTimeDomain(timestamp) {
 }
 
 function updateAnimation() {
-  if (animationFrameId !== null) {
-    cancelAnimationFrame(animationFrameId);
-    animationFrameId = null;
+  if (document.hidden || signalLab.inert || !plotsInView) {
+    if (animationFrameId !== null) {
+      cancelAnimationFrame(animationFrameId);
+      animationFrameId = null;
+    }
+    return;
   }
-  previousAnimationTime = null;
-  lastFrameTime = 0;
-  motionToggle.textContent = animationPaused ? "play" : "pause";
-  motionToggle.setAttribute(
-    "aria-label",
-    animationPaused ? "Play waveform animation" : "Pause waveform animation",
-  );
 
-  if (!animationPaused && !document.hidden) {
+  if (animationFrameId === null) {
+    previousAnimationTime = null;
+    lastFrameTime = 0;
     animationFrameId = requestAnimationFrame(animateTimeDomain);
   }
 }
 
+function updateHomeView() {
+  const split = document.body.classList.contains("is-split");
+  const travel = document.documentElement.scrollHeight - window.innerHeight;
+  const showPlots = split && window.scrollY >= travel / 2;
+  homeIntro.inert = showPlots;
+  signalLab.inert = split && !showPlots;
+  const next = showPlots ? "links" : "graphs";
+  if (viewToggle.textContent !== `[${next}]`) {
+    viewToggle.textContent = `[${next}]`;
+  }
+  updateAnimation();
+}
+
+function fitHomeView() {
+  // Both panels stay measurable even when they occupy the same grid cell.
+  const gap = parseFloat(getComputedStyle(homeColumn).rowGap);
+  const required = homeIntro.offsetHeight + gap + signalLab.offsetHeight;
+  document.body.classList.toggle("is-split", required > homeColumn.clientHeight);
+  updateHomeView();
+}
+
+viewToggle.addEventListener("click", () => {
+  window.scrollTo(0, homeIntro.inert ? 0 : document.documentElement.scrollHeight);
+});
 signalType.addEventListener("change", () => renderSignal());
 harmonicInput.addEventListener("input", updateHarmonicInput);
 harmonicInput.addEventListener("blur", updateHarmonicInput);
@@ -497,17 +520,16 @@ harmonicStepButtons.forEach((button) => {
     stepHarmonicInput(Number(button.dataset.harmonicStep));
   });
 });
-motionToggle.addEventListener("click", () => {
-  animationPaused = !animationPaused;
-  updateAnimation();
-});
-motionPreference.addEventListener("change", () => {
-  animationPaused = motionPreference.matches;
-  updateAnimation();
-});
-document.addEventListener("visibilitychange", updateAnimation);
 renderSignal();
 fitPlots();
+fitHomeView();
+const homeObserver = new ResizeObserver(fitHomeView);
+[homeColumn, homeIntro, signalLab].forEach((panel) => homeObserver.observe(panel));
+window.addEventListener("scroll", updateHomeView, { passive: true });
 new ResizeObserver(fitPlots).observe(signalLab);
 document.fonts.ready.then(fitPlots);
-updateAnimation();
+document.addEventListener("visibilitychange", updateAnimation);
+new IntersectionObserver(([entry]) => {
+  plotsInView = entry.isIntersecting;
+  updateAnimation();
+}).observe(document.querySelector(".signal-grid"));
