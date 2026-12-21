@@ -3,6 +3,8 @@ const homeColumn = document.querySelector(".content-column");
 const homeIntro = document.querySelector(".home-intro");
 const viewToggle = document.querySelector(".view-toggle");
 const signalLab = document.querySelector(".signal-lab");
+const signalGrid = document.querySelector(".signal-grid");
+const signalControl = document.querySelector(".signal-control");
 const harmonicControls = document.querySelector(".signal-harmonics");
 const chipSequence = document.getElementById("chip-sequence");
 const harmonicInput = document.getElementById("harmonic-count");
@@ -494,9 +496,12 @@ function updateHomeView() {
 }
 
 function fitHomeView() {
-  // Both panels stay measurable even when they occupy the same grid cell.
+  // Exclude the extra space around the centered plots in the split view.
   const gap = parseFloat(getComputedStyle(homeColumn).rowGap);
-  const required = homeIntro.offsetHeight + gap + signalLab.offsetHeight;
+  const signalHeight =
+    signalControl.getBoundingClientRect().bottom -
+    signalGrid.getBoundingClientRect().top;
+  const required = homeIntro.offsetHeight + gap + signalHeight;
   document.body.classList.toggle("is-split", required > homeColumn.clientHeight);
   updateHomeView();
 }
@@ -524,7 +529,9 @@ renderSignal();
 fitPlots();
 fitHomeView();
 const homeObserver = new ResizeObserver(fitHomeView);
-[homeColumn, homeIntro, signalLab].forEach((panel) => homeObserver.observe(panel));
+[homeColumn, homeIntro, signalGrid, signalControl].forEach((panel) => {
+  homeObserver.observe(panel);
+});
 window.addEventListener("scroll", updateHomeView, { passive: true });
 new ResizeObserver(fitPlots).observe(signalLab);
 document.fonts.ready.then(fitPlots);
@@ -532,4 +539,4 @@ document.addEventListener("visibilitychange", updateAnimation);
 new IntersectionObserver(([entry]) => {
   plotsInView = entry.isIntersecting;
   updateAnimation();
-}).observe(document.querySelector(".signal-grid"));
+}).observe(signalGrid);
